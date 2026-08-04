@@ -42,7 +42,7 @@ h2 { margin-bottom: 0; font-size: 1.55rem; line-height: 1.05; }
 .field-label { display: block; margin-bottom: 9px; font-family: Arial, sans-serif; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .segmented-control { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 7px; background: var(--control); }
 .segment, .position-button { border: 0; border-radius: 5px; padding: 11px 8px; background: transparent; color: var(--muted); font-family: Arial, sans-serif; font-size: 0.9rem; font-weight: 700; }
-.segment.is-selected, .position-button.is-selected { background: var(--surface); color: var(--ink); box-shadow: 0 2px 8px rgba(35, 49, 42, 0.1); }
+.segment.is-selected, .position-button.is-selected { border-color: var(--accent); background: var(--accent); color: white; box-shadow: 0 0 0 2px var(--accent-soft); }
 .position-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
 .position-button { border: 1px solid var(--line); }
 .primary-button, .secondary-button { width: 100%; border-radius: 6px; padding: 14px 16px; font-family: Arial, sans-serif; font-size: 0.86rem; font-weight: 700; }
