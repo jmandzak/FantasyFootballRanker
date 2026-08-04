@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fantasy Football Ranker</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="app-header">
+        <div>
+          <p class="eyebrow">Personal draft board</p>
+          <h1>Fantasy Football Ranker</h1>
+        </div>
+        <div class="header-actions">
+          <button class="text-button" id="positions-button" type="button">Positions</button>
+          <button class="text-button" id="reset-button" type="button">Reset</button>
+        </div>
+      </header>
+
+      <section class="panel setup-panel" id="setup-panel">
+        <div class="field-group">
+          <span class="field-label">Scoring</span>
+          <div class="segmented-control" role="group" aria-label="Scoring format">
+            <button class="segment is-selected" data-scoring="ppr" type="button">PPR</button>
+            <button class="segment" data-scoring="standard" type="button">Standard</button>
+          </div>
+        </div>
+        <div class="field-group">
+          <span class="field-label">Position</span>
+          <div class="position-grid" role="group" aria-label="Player position">
+            <button class="position-button is-selected" data-position="QB" type="button">QB</button>
+            <button class="position-button" data-position="RB" type="button">RB</button>
+            <button class="position-button" data-position="WR" type="button">WR</button>
+            <button class="position-button" data-position="TE" type="button">TE</button>
+          </div>
+        </div>
+        <button class="primary-button" id="start-button" type="button">Start ranking</button>
+        <button class="secondary-button" id="all-rankings-button" type="button">View all rankings</button>
+        <div class="theme-picker">
+          <label class="field-label" for="theme-select">Theme</label>
+          <select id="theme-select">
+            <option value="stadium">Stadium Green</option>
+            <option value="scoreboard">Midnight Scoreboard</option>
+            <option value="cobalt">Paper + Cobalt</option>
+            <option value="slate">Slate + Teal</option>
+            <option value="terracotta">Paper + Terracotta</option>
+          </select>
+        </div>
+        <p class="status-message" id="load-status">Loading player data...</p>
+      </section>
+
+      <section class="panel all-rankings-panel is-hidden" id="all-rankings-panel">
+        <div class="list-heading">
+          <div>
+            <p class="eyebrow" id="all-rankings-label">PPR rankings</p>
+            <h2>All positions</h2>
+          </div>
+          <button class="text-button" id="back-to-positions-button" type="button">Back</button>
+        </div>
+        <div class="rankings-grid" id="all-rankings-grid"></div>
+      </section>
+
+      <section class="ranking-view is-hidden" id="ranking-view">
+        <div class="progress-row">
+          <div>
+            <p class="eyebrow" id="ranking-label">PPR QB</p>
+            <h2 id="progress-title">Ready to rank</h2>
+          </div>
+          <button class="text-button" id="show-ranking-button" type="button">View list</button>
+        </div>
+        <div class="progress-track" aria-hidden="true"><span id="progress-bar"></span></div>
+
+        <div class="comparison" id="comparison-panel">
+          <div class="comparison-toolbar">
+            <button class="secondary-button" id="undo-button" type="button" disabled>Undo last choice</button>
+            <button class="secondary-button" id="displayed-stats-button" type="button">Displayed Stats</button>
+            <button class="secondary-button" id="skip-button" type="button">Skip player</button>
+          </div>
+          <p class="question">Which player would you rather have?</p>
+          <div class="player-choices" id="player-choices"></div>
+          <div class="stats-controls">
+            <button class="secondary-button" id="more-stats-button" type="button">View more stats</button>
+            <button class="secondary-button" id="all-stats-button" type="button">View all stats</button>
+          </div>
+        </div>
+
+        <section class="stats-picker is-hidden" id="stats-picker" aria-label="Choose displayed stats">
+          <div class="stats-picker-heading">
+            <div>
+              <p class="eyebrow">Saved for this position</p>
+              <h2>Displayed Stats</h2>
+            </div>
+            <button class="text-button" id="close-stats-picker-button" type="button">Close</button>
+          </div>
+          <p class="picker-note">Choose stats to keep visible on every comparison.</p>
+          <div class="stats-picker-list" id="stats-picker-list"></div>
+          <button class="primary-button" id="save-displayed-stats-button" type="button">Save displayed stats</button>
+        </section>
+
+        <div class="rankings-panel is-hidden" id="rankings-panel">
+          <div class="list-heading">
+            <h2>Current ranking</h2>
+            <button class="text-button" id="back-to-comparison-button" type="button">Compare</button>
+          </div>
+          <ol class="ranking-list" id="ranking-list"></ol>
+        </div>
+      </section>
+    </main>
+    <script src="app.js" type="module"></script>
+  </body>
+</html>
