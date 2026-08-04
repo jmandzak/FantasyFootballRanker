@@ -61,7 +61,7 @@ h2 { margin-bottom: 0; font-size: 1.55rem; line-height: 1.05; }
 .comparison-toolbar .secondary-button:first-child { justify-self: start; }
 .comparison-toolbar .secondary-button:last-child { justify-self: end; }
 .question { margin-bottom: 16px; color: var(--muted); font-family: Arial, sans-serif; font-size: 0.82rem; }
-.player-choices { display: grid; gap: 10px; }
+.player-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .player-card { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 17px; background: var(--surface); color: var(--ink); text-align: left; }
 .player-card:active { transform: translateY(1px); border-color: var(--accent); }
 .player-name { display: block; margin-bottom: 5px; font-size: 1.35rem; font-weight: 700; }
@@ -100,5 +100,4 @@ h2 { margin-bottom: 0; font-size: 1.55rem; line-height: 1.05; }
 .ranking-list li:last-child { border-bottom: 0; }
 .rank-name { font-weight: 700; }
 .rank-meta { display: block; margin-top: 3px; color: var(--muted); font-size: 0.72rem; }
-@media (min-width: 560px) { .player-choices { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 500px) { .rankings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
