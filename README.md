@@ -19,13 +19,13 @@ the players in `data/master_sheet.csv` to nflverse's free player data.
 First run a dry run:
 
 ```bash
-python3 scripts/add_espn_ids.py --dry-run
+python3 scripts/get_headshots.py --dry-run
 ```
 
 To write an enriched copy and a review report:
 
 ```bash
-python3 scripts/add_espn_ids.py
+python3 scripts/get_headshots.py
 ```
 
 This creates `data/player_headshots.csv`, a small stable lookup containing
