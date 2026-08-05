@@ -85,20 +85,47 @@ function parsePlayers(csv) {
   }).filter((player) => player["PLAYER NAME"] && ["QB", "RB", "WR", "TE"].includes(player.POS));
 }
 
-function rankKey() { return state.scoring === "ppr" ? "PPR_AVG_RK" : "AVG_RK"; }
-function positionRankKey() { return state.scoring === "ppr" ? "PPR_POS_RK" : "POS_RK"; }
+function parseHeadshots(csv) {
+  const lines = csv.split(/\r?\n/).filter(Boolean);
+  if (!lines.length) return new Map();
+  const headers = parseCsvLine(lines[0]);
+  return new Map(lines.slice(1).map((line) => {
+    const values = parseCsvLine(line);
+    const row = Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""]));
+    return [`${row["PLAYER NAME"]}|${row.POS}|${row.TEAM}`, row.HEADSHOT];
+  }));
+}
+
+function headshotKey(player) {
+  return `${player["PLAYER NAME"]}|${player.POS}|${player.TEAM}`;
+}
+
+function rankKey(player) {
+  return scoringKey(player, "PPR_AVG_RK", "AVG_RK");
+}
+function positionRankKey(player) {
+  return scoringKey(player, "PPR_POS_RK", "POS_RK");
+}
 function number(value) { const parsed = Number.parseFloat(value); return Number.isFinite(parsed) ? parsed : null; }
-function statDefinitionsBase() {
+function scoringKey(player, pprKey, standardKey) {
+  return state.scoring === "ppr" && String(player?.[pprKey] ?? "").trim() ? pprKey : standardKey;
+}
+function statDefinitionsBase(player, opponent) {
+  const scoringField = (pprKey, standardKey) => state.scoring === "ppr"
+    && String(player?.[pprKey] ?? "").trim()
+    && String(opponent?.[pprKey] ?? "").trim()
+    ? pprKey
+    : standardKey;
   const common = [
-    { label: "Overall rank", key: rankKey(), lowerIsBetter: true },
-    { label: "Position rank", key: state.scoring === "ppr" ? "PPR_POS_RK" : "POS_RK", lowerIsBetter: true },
-    { label: "Overall tier", key: state.scoring === "ppr" ? "PPR_TIERS" : "TIERS", lowerIsBetter: true },
-    { label: "Position tier", key: state.scoring === "ppr" ? "PPR_POS_TIERS" : "POS_TIERS", lowerIsBetter: true },
-    { label: "Average Fantasy Points Per Game", key: state.scoring === "ppr" ? "PPR_AVG_FAN PTS" : "AVG_FAN PTS" },
-    { label: "Average Draft Position", key: state.scoring === "ppr" ? "PPR_ADP" : "STANDARD_ADP", lowerIsBetter: true },
-    { label: "Boom Rate", key: state.scoring === "ppr" ? "PPR_BOOM" : "BOOM" },
-    { label: "Bust Rate", key: state.scoring === "ppr" ? "PPR_BUST" : "BUST", lowerIsBetter: true },
-    { label: "Start Rate", key: state.scoring === "ppr" ? "PPR_STARTER" : "STARTER" },
+    { label: "Overall rank", key: scoringField("PPR_AVG_RK", "AVG_RK"), lowerIsBetter: true },
+    { label: "Position rank", key: scoringField("PPR_POS_RK", "POS_RK"), lowerIsBetter: true },
+    { label: "Overall tier", key: scoringField("PPR_TIERS", "TIERS"), lowerIsBetter: true },
+    { label: "Position tier", key: scoringField("PPR_POS_TIERS", "POS_TIERS"), lowerIsBetter: true },
+    { label: "Average Fantasy Points Per Game", key: scoringField("PPR_AVG_FAN PTS", "AVG_FAN PTS") },
+    { label: "Average Draft Position", key: scoringField("PPR_ADP", "STANDARD_ADP"), lowerIsBetter: true },
+    { label: "Boom Rate", key: scoringField("PPR_BOOM", "BOOM") },
+    { label: "Bust Rate", key: scoringField("PPR_BUST", "BUST"), lowerIsBetter: true },
+    { label: "Start Rate", key: scoringField("PPR_STARTER", "STARTER") },
   ];
   const positionStats = {
     QB: [
@@ -149,8 +176,8 @@ function statDefinitionsBase() {
   return common.concat(positionStats[state.position]);
 }
 function filteredPlayers() {
-  return state.players.filter((player) => player.POS === state.position && number(player[rankKey()]) !== null)
-    .sort((left, right) => number(left[rankKey()]) - number(right[rankKey()]));
+  return state.players.filter((player) => player.POS === state.position && number(player[rankKey(player)]) !== null)
+    .sort((left, right) => number(left[rankKey(left)]) - number(right[rankKey(right)]));
 }
 function storageKey() { return `fantasy-ranker:${state.scoring}:${state.position}`; }
 function displayedStatsKey() { return `fantasy-displayed-stats:${state.scoring}:${state.position}`; }
@@ -199,8 +226,8 @@ function exportRows(position, includeUnranked) {
   const rankedNames = new Set(ranking.map((player) => player["PLAYER NAME"]));
   const unranked = includeUnranked
     ? state.players
-      .filter((player) => player.POS === position && number(player[rankKey()]) !== null && !rankedNames.has(player["PLAYER NAME"]))
-      .sort((left, right) => number(left[positionRankKey()]) - number(right[positionRankKey()]))
+      .filter((player) => player.POS === position && number(player[rankKey(player)]) !== null && !rankedNames.has(player["PLAYER NAME"]))
+      .sort((left, right) => number(left[positionRankKey(left)]) - number(right[positionRankKey(right)]))
     : [];
   return ranking.concat(unranked).map((player, index) => [
     index + 1,
@@ -273,8 +300,8 @@ function importRankings(csv) {
     importedData.set(position, {
       ranking: ranked.map((entry) => entry.player),
       pending: state.players
-        .filter((player) => player.POS === position && number(player[rankKey()]) !== null && !rankedNames.has(player["PLAYER NAME"]))
-        .sort((left, right) => number(left[rankKey()]) - number(right[rankKey()])),
+        .filter((player) => player.POS === position && number(player[rankKey(player)]) !== null && !rankedNames.has(player["PLAYER NAME"]))
+        .sort((left, right) => number(left[rankKey(left)]) - number(right[rankKey(right)])),
       history: [],
     });
   });
@@ -398,7 +425,9 @@ function renderChoices() {
     const button = document.createElement("button");
     button.className = "player-card";
     button.type = "button";
-    button.innerHTML = `<span class="player-name">${formatPlayerName(player["PLAYER NAME"])}</span><span class="player-meta">${player.TEAM || "--"} · ${player.POS}</span><img class="player-image" src="data/unknown_player.jpg" alt="" />${renderStatTable(player, players[index === 0 ? 1 : 0], definitions, index === 1, displayedKeys)}`;
+    const imageUrl = player.HEADSHOT?.trim() || "data/unknown_player.jpg";
+    button.innerHTML = `<span class="player-name">${formatPlayerName(player["PLAYER NAME"])}</span><span class="player-meta">${player.TEAM || "--"} · ${player.POS}</span><img class="player-image" src="${imageUrl}" referrerpolicy="no-referrer" alt="" />${renderStatTable(player, players[index === 0 ? 1 : 0], definitions, index === 1, displayedKeys)}`;
+    button.querySelector(".player-image").addEventListener("error", (event) => { event.currentTarget.src = "data/unknown_player.jpg"; });
     button.addEventListener("click", () => choose(player === candidate));
     elements.choices.append(button);
   });
@@ -539,7 +568,7 @@ function isExcludedForScoring(key) {
 }
 
 function statDefinitions(player, opponent) {
-  const baseDefinitions = statDefinitionsBase();
+  const baseDefinitions = statDefinitionsBase(player, opponent);
   if (!player || !opponent) return baseDefinitions;
   const knownKeys = new Set(baseDefinitions.map((stat) => stat.key));
   const advancedDefinitions = state.headers
@@ -680,7 +709,7 @@ function renderList() {
   const rankedNames = new Set(state.ranking.map((player) => player["PLAYER NAME"]));
   const unranked = filteredPlayers()
     .filter((player) => !rankedNames.has(player["PLAYER NAME"]))
-    .sort((left, right) => number(left[positionRankKey()]) - number(right[positionRankKey()]));
+    .sort((left, right) => number(left[positionRankKey(left)]) - number(right[positionRankKey(right)]));
   const players = state.showUnranked ? state.ranking.concat(unranked) : state.ranking;
   players.forEach((player) => {
     const index = state.ranking.findIndex((rankedPlayer) => rankedPlayer["PLAYER NAME"] === player["PLAYER NAME"]);
@@ -706,8 +735,8 @@ function renderAllRankings() {
     const ranking = savedRanking(position);
     const rankedNames = new Set(ranking.map((player) => player["PLAYER NAME"]));
     const unranked = state.players
-      .filter((player) => player.POS === position && number(player[rankKey()]) !== null && !rankedNames.has(player["PLAYER NAME"]))
-      .sort((left, right) => number(left[positionRankKey()]) - number(right[positionRankKey()]));
+      .filter((player) => player.POS === position && number(player[rankKey(player)]) !== null && !rankedNames.has(player["PLAYER NAME"]))
+      .sort((left, right) => number(left[positionRankKey(left)]) - number(right[positionRankKey(right)]));
     const players = state.showUnranked ? ranking.concat(unranked) : ranking;
     column.innerHTML = `<h3>${position} <span class="rank-count">(${ranking.length})</span></h3><ol class="ranking-list"></ol>`;
     const list = column.querySelector(".ranking-list");
@@ -824,10 +853,18 @@ document.addEventListener("click", (event) => {
   delete elements.importStatus.dataset.status;
 }, true);
 
-fetch("data/master_sheet.csv")
-  .then((response) => response.text())
-  .then((csv) => {
+Promise.all([
+  fetch(`data/master_sheet.csv?updated=${Date.now()}`, { cache: "no-store" }).then((response) => response.text()),
+  fetch(`data/player_headshots.csv?updated=${Date.now()}`, { cache: "no-store" })
+    .then((response) => response.ok ? response.text() : "")
+    .catch(() => ""),
+])
+  .then(([csv, headshotsCsv]) => {
     state.players = parsePlayers(csv);
+    const headshots = parseHeadshots(headshotsCsv);
+    state.players.forEach((player) => {
+      player.HEADSHOT = headshots.get(headshotKey(player)) || player.HEADSHOT || "";
+    });
     elements.loadStatus.textContent = `${state.players.length} players ready.`;
   })
   .catch(() => { elements.loadStatus.textContent = "Could not load player data. Run the app through a local web server."; });
