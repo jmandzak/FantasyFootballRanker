@@ -8,6 +8,7 @@ const state = {
   statsVisible: 6,
   headers: [],
   theme: localStorage.getItem("fantasy-theme") || "stadium",
+  showUnranked: false,
 };
 
 const elements = {
@@ -32,7 +33,26 @@ const elements = {
   statsPicker: document.querySelector("#stats-picker"),
   statsPickerList: document.querySelector("#stats-picker-list"),
   themeSelect: document.querySelector("#theme-select"),
+  positionsButton: document.querySelector("#positions-button"),
+  resetAllButton: document.querySelector("#reset-all-button"),
+  resetPositionButton: document.querySelector("#reset-position-button"),
+  showAllUnrankedButton: document.querySelector("#show-all-unranked-button"),
+  showPositionUnrankedButton: document.querySelector("#show-position-unranked-button"),
+  allRankingKey: document.querySelector("#all-ranking-key"),
+  positionRankingKey: document.querySelector("#position-ranking-key"),
+  playerSearchInput: document.querySelector("#player-search-input"),
+  playerSearchResults: document.querySelector("#player-search-results"),
+  exportDialog: document.querySelector("#export-dialog"),
+  exportForm: document.querySelector("#export-form"),
+  exportUnranked: document.querySelector("#export-unranked"),
+  exportPositionButton: document.querySelector("#export-position-button"),
+  exportAllButton: document.querySelector("#export-all-button"),
+  importRankingsButton: document.querySelector("#import-rankings-button"),
+  importRankingsInput: document.querySelector("#import-rankings-input"),
+  importStatus: document.querySelector("#import-status"),
 };
+
+let exportScope = "position";
 
 function applyAppearance() {
   document.documentElement.dataset.theme = state.theme;
@@ -66,6 +86,7 @@ function parsePlayers(csv) {
 }
 
 function rankKey() { return state.scoring === "ppr" ? "PPR_AVG_RK" : "AVG_RK"; }
+function positionRankKey() { return state.scoring === "ppr" ? "PPR_POS_RK" : "POS_RK"; }
 function number(value) { const parsed = Number.parseFloat(value); return Number.isFinite(parsed) ? parsed : null; }
 function statDefinitionsBase() {
   const common = [
@@ -147,8 +168,133 @@ function savedRanking(position) {
   return saved?.ranking || [];
 }
 
+function savedPositionData(position) {
+  return JSON.parse(localStorage.getItem(`fantasy-ranker:${state.scoring}:${position}`) || "null") || { ranking: [], pending: [], history: [] };
+}
+
+function savePositionData(position, data) {
+  localStorage.setItem(`fantasy-ranker:${state.scoring}:${position}`, JSON.stringify(data));
+}
+
+function formatPlayerName(name) {
+  return name.toLowerCase().replace(/(^|[\s-])\S/g, (character) => character.toUpperCase());
+}
+
+function sentenceCase(text) {
+  const lower = text.toLowerCase();
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
 function save() {
   localStorage.setItem(storageKey(), JSON.stringify({ ranking: state.ranking, pending: state.pending, history: state.history }));
+}
+
+function csvValue(value) {
+  const text = String(value ?? "");
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function exportRows(position, includeUnranked) {
+  const ranking = position === state.position && exportScope === "position" ? state.ranking : savedRanking(position);
+  const rankedNames = new Set(ranking.map((player) => player["PLAYER NAME"]));
+  const unranked = includeUnranked
+    ? state.players
+      .filter((player) => player.POS === position && number(player[rankKey()]) !== null && !rankedNames.has(player["PLAYER NAME"]))
+      .sort((left, right) => number(left[positionRankKey()]) - number(right[positionRankKey()]))
+    : [];
+  return ranking.concat(unranked).map((player, index) => [
+    index + 1,
+    formatPlayerName(player["PLAYER NAME"]),
+    position,
+    player.TEAM || "",
+    index < ranking.length ? "Ranked" : "Unranked",
+  ]);
+}
+
+function downloadCsv() {
+  const includeUnranked = elements.exportUnranked.checked;
+  const positions = exportScope === "all" ? ["QB", "RB", "WR", "TE"] : [state.position];
+  const rows = positions.flatMap((position) => exportRows(position, includeUnranked));
+  const csv = [["User Rank", "Player Name", "Position", "Team", "Status"], ...rows]
+    .map((row) => row.map(csvValue).join(","))
+    .join("\n");
+  const link = document.createElement("a");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  link.href = url;
+  link.download = `fantasy-${state.scoring}-${exportScope === "all" ? "all-positions" : state.position}-rankings.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function openExportDialog(scope) {
+  exportScope = scope;
+  elements.exportUnranked.checked = false;
+  elements.exportDialog.showModal();
+}
+
+function parseCsvRows(csv) {
+  return csv.split(/\r?\n/).filter((line) => line.trim()).map(parseCsvLine);
+}
+
+function importRankings(csv) {
+  const rows = parseCsvRows(csv);
+  const expectedHeaders = ["User Rank", "Player Name", "Position", "Team", "Status"];
+  if (!rows.length || rows[0].length !== expectedHeaders.length || rows[0].some((header, index) => header !== expectedHeaders[index])) {
+    throw new Error("CSV format not recognized. Use a CSV exported from this website.");
+  }
+  if (rows.length === 1) throw new Error("CSV has no player rows.");
+
+  const playersByPosition = new Map(state.players.map((player) => [`${player.POS}:${player["PLAYER NAME"].toLowerCase()}`, player]));
+  const imported = new Map();
+  rows.slice(1).forEach((row) => {
+    if (row.length !== expectedHeaders.length) throw new Error("CSV format not recognized. Use a CSV exported from this website.");
+    const [rank, name, position, team, status] = row;
+    const numericRank = Number.parseInt(rank, 10);
+    if (!name || !["QB", "RB", "WR", "TE"].includes(position) || !Number.isInteger(numericRank) || numericRank < 1 || !["Ranked", "Unranked"].includes(status)) {
+      throw new Error("CSV contains an invalid player row.");
+    }
+    const player = playersByPosition.get(`${position}:${name.toLowerCase()}`);
+    if (!player || (team && player.TEAM.toLowerCase() !== team.toLowerCase())) {
+      throw new Error(`Player not found in current data: ${name}.`);
+    }
+    if (!imported.has(position)) imported.set(position, []);
+    imported.get(position).push({ player, rank: numericRank, status });
+  });
+
+  const importedData = new Map();
+  imported.forEach((entries, position) => {
+    const ranked = entries.filter((entry) => entry.status === "Ranked").sort((left, right) => left.rank - right.rank);
+    if (new Set(ranked.map((entry) => entry.rank)).size !== ranked.length || ranked.some((entry, index) => entry.rank !== index + 1)) {
+      throw new Error(`Invalid user ranks for ${position}.`);
+    }
+    const rankedNames = new Set(ranked.map((entry) => entry.player["PLAYER NAME"]));
+    importedData.set(position, {
+      ranking: ranked.map((entry) => entry.player),
+      pending: state.players
+        .filter((player) => player.POS === position && number(player[rankKey()]) !== null && !rankedNames.has(player["PLAYER NAME"]))
+        .sort((left, right) => number(left[rankKey()]) - number(right[rankKey()])),
+      history: [],
+    });
+  });
+  importedData.forEach((data, position) => savePositionData(position, data));
+}
+
+async function handleImport(event) {
+  const [file] = event.target.files;
+  if (!file) return;
+  try {
+    if (!state.players.length) throw new Error("Player data is still loading. Try again in a moment.");
+    importRankings(await file.text());
+    elements.importStatus.textContent = "Rankings imported successfully.";
+    elements.importStatus.dataset.status = "success";
+  } catch (error) {
+    elements.importStatus.textContent = error.message;
+    elements.importStatus.dataset.status = "error";
+  } finally {
+    event.target.value = "";
+  }
 }
 
 function loadSaved() {
@@ -165,6 +311,7 @@ function startRanking() {
   if (!state.pending.length) return;
   elements.setup.classList.add("is-hidden");
   elements.rankingView.classList.remove("is-hidden");
+  elements.positionsButton.classList.remove("is-hidden");
   elements.rankingLabel.textContent = `${state.scoring.toUpperCase()} ${state.position}`;
   render();
 }
@@ -177,8 +324,58 @@ function render() {
   elements.undoButton.disabled = state.history.length === 0;
   elements.skipButton.disabled = state.pending.length < 2;
   renderChoices();
+  renderSearchResults();
   renderList();
+  elements.resetPositionButton.textContent = `Reset ${state.position} Rankings`;
+  elements.showPositionUnrankedButton.textContent = state.showUnranked ? "Hide unranked players" : "Show unranked players";
+  elements.positionRankingKey.classList.toggle("is-hidden", !state.showUnranked);
+  elements.positionsButton.classList.remove("is-hidden");
   save();
+}
+
+function selectPlayerToRank(player) {
+  const rankedNames = new Set(state.ranking.map((rankedPlayer) => rankedPlayer["PLAYER NAME"]));
+  if (rankedNames.has(player["PLAYER NAME"])) return;
+  state.pending = state.pending.filter((pendingPlayer) => pendingPlayer["PLAYER NAME"] !== player["PLAYER NAME"]);
+  state.pending.unshift(player);
+  delete state.pendingIndexLow;
+  delete state.pendingIndexHigh;
+  elements.playerSearchInput.value = "";
+  elements.comparisonPanel.classList.remove("is-hidden");
+  elements.rankingsPanel.classList.add("is-hidden");
+  document.querySelector("#show-ranking-button").textContent = "View Rankings";
+  render();
+  elements.playerSearchInput.focus();
+}
+
+function renderSearchResults() {
+  const query = elements.playerSearchInput.value.trim().toLowerCase();
+  elements.playerSearchResults.replaceChildren();
+  if (!query) {
+    elements.playerSearchResults.classList.add("is-hidden");
+    return;
+  }
+  const rankedNames = new Set(state.ranking.map((player) => player["PLAYER NAME"]));
+  const matches = filteredPlayers()
+    .filter((player) => !rankedNames.has(player["PLAYER NAME"]))
+    .filter((player) => player["PLAYER NAME"].toLowerCase().includes(query))
+    .slice(0, 8);
+  if (!matches.length) {
+    const empty = document.createElement("p");
+    empty.className = "search-empty";
+    empty.textContent = "No unranked players found.";
+    elements.playerSearchResults.append(empty);
+  } else {
+    matches.forEach((player) => {
+      const result = document.createElement("button");
+      result.className = "search-result";
+      result.type = "button";
+      result.innerHTML = `<span>${formatPlayerName(player["PLAYER NAME"])}</span><small>${player.TEAM || "--"} · ${player.POS}</small>`;
+      result.addEventListener("click", () => selectPlayerToRank(player));
+      elements.playerSearchResults.append(result);
+    });
+  }
+  elements.playerSearchResults.classList.remove("is-hidden");
 }
 
 function renderChoices() {
@@ -201,7 +398,7 @@ function renderChoices() {
     const button = document.createElement("button");
     button.className = "player-card";
     button.type = "button";
-    button.innerHTML = `<span class="player-name">${player["PLAYER NAME"]}</span><span class="player-meta">${player.TEAM || "--"} · ${player.POS}</span><img class="player-image" src="data/unknown_player.jpg" alt="" />${renderStatTable(player, players[index === 0 ? 1 : 0], definitions, index === 1, displayedKeys)}`;
+    button.innerHTML = `<span class="player-name">${formatPlayerName(player["PLAYER NAME"])}</span><span class="player-meta">${player.TEAM || "--"} · ${player.POS}</span><img class="player-image" src="data/unknown_player.jpg" alt="" />${renderStatTable(player, players[index === 0 ? 1 : 0], definitions, index === 1, displayedKeys)}`;
     button.addEventListener("click", () => choose(player === candidate));
     elements.choices.append(button);
   });
@@ -260,7 +457,7 @@ function statLabel(header) {
     "SEASON_SOS": "Season SOS",
     "PLAYOFF_SOS": "Playoff SOS",
   };
-  if (labels[normalizedHeader]) return labels[normalizedHeader];
+  if (labels[normalizedHeader]) return sentenceCase(labels[normalizedHeader]);
   const abbreviations = {
     ADP: "Average Draft Position",
     ATT: "Attempts",
@@ -294,7 +491,8 @@ function statLabel(header) {
   };
   const words = normalizedHeader.replace(/^PPR_/, "").replace(/_/g, " ").split(" ");
   const label = words.map((word) => abbreviations[word] || word.charAt(0) + word.slice(1).toLowerCase()).join(" ");
-  return normalizedHeader.startsWith("AVG_") ? `${label.replace(/^Average /, "")} Per Game` : label;
+  const displayLabel = normalizedHeader.startsWith("AVG_") ? `${label.replace(/^Average /, "")} Per Game` : label;
+  return sentenceCase(displayLabel);
 }
 
 function statDescription(key) {
@@ -401,6 +599,35 @@ function hideStatsPicker() {
   elements.statsPicker.classList.add("is-hidden");
 }
 
+function removeCurrentPlayer(index) {
+  const [player] = state.ranking.splice(index, 1);
+  if (!player) return;
+  state.pending.unshift(player);
+  state.history = [];
+  delete state.pendingIndexLow;
+  delete state.pendingIndexHigh;
+  render();
+}
+
+function removeSavedPlayer(position, index) {
+  const data = savedPositionData(position);
+  const [player] = data.ranking.splice(index, 1);
+  if (!player) return;
+  data.pending = [...(data.pending || []), player];
+  data.history = [];
+  savePositionData(position, data);
+  renderAllRankings();
+}
+
+function moveSavedPlayer(position, index, direction) {
+  const data = savedPositionData(position);
+  const targetIndex = index + direction;
+  if (targetIndex < 0 || targetIndex >= data.ranking.length) return;
+  [data.ranking[index], data.ranking[targetIndex]] = [data.ranking[targetIndex], data.ranking[index]];
+  savePositionData(position, data);
+  renderAllRankings();
+}
+
 function skip() {
   if (state.pending.length < 2) return;
   state.pending.push(state.pending.shift());
@@ -411,7 +638,9 @@ function skip() {
 
 function showSetup() {
   elements.rankingView.classList.add("is-hidden");
+  elements.allRankingsPanel.classList.add("is-hidden");
   elements.setup.classList.remove("is-hidden");
+  elements.positionsButton.classList.add("is-hidden");
 }
 
 function choose(candidateWins) {
@@ -448,9 +677,18 @@ function undo() {
 
 function renderList() {
   elements.rankingList.replaceChildren();
-  state.ranking.forEach((player) => {
+  const rankedNames = new Set(state.ranking.map((player) => player["PLAYER NAME"]));
+  const unranked = filteredPlayers()
+    .filter((player) => !rankedNames.has(player["PLAYER NAME"]))
+    .sort((left, right) => number(left[positionRankKey()]) - number(right[positionRankKey()]));
+  const players = state.showUnranked ? state.ranking.concat(unranked) : state.ranking;
+  players.forEach((player) => {
+    const index = state.ranking.findIndex((rankedPlayer) => rankedPlayer["PLAYER NAME"] === player["PLAYER NAME"]);
+    const isRanked = rankedNames.has(player["PLAYER NAME"]);
     const item = document.createElement("li");
-    item.innerHTML = `<span class="rank-name">${player["PLAYER NAME"]}</span><span class="rank-meta">${player.TEAM || "--"} · ${player.POS}</span>`;
+    item.classList.toggle("is-ranked", isRanked && state.showUnranked);
+    item.innerHTML = `<div class="rank-entry"><span><span class="rank-name">${formatPlayerName(player["PLAYER NAME"])}</span><span class="rank-meta">${player.TEAM || "--"} · ${player.POS}</span></span>${isRanked ? '<button class="row-action" type="button" title="Remove from ranking">Remove</button>' : ""}</div>`;
+    if (isRanked) item.querySelector(".row-action").addEventListener("click", () => removeCurrentPlayer(index));
     elements.rankingList.append(item);
   });
 }
@@ -458,20 +696,39 @@ function renderList() {
 function renderAllRankings() {
   elements.allRankingsLabel.textContent = `${state.scoring.toUpperCase()} rankings`;
   elements.allRankingsGrid.replaceChildren();
+  elements.resetAllButton.textContent = "Reset All Rankings";
+  elements.showAllUnrankedButton.textContent = state.showUnranked ? "Hide unranked players" : "Show unranked players";
+  elements.allRankingKey.classList.toggle("is-hidden", !state.showUnranked);
+  elements.positionsButton.classList.remove("is-hidden");
   ["QB", "RB", "WR", "TE"].forEach((position) => {
     const column = document.createElement("section");
     column.className = "ranking-column";
     const ranking = savedRanking(position);
+    const rankedNames = new Set(ranking.map((player) => player["PLAYER NAME"]));
+    const unranked = state.players
+      .filter((player) => player.POS === position && number(player[rankKey()]) !== null && !rankedNames.has(player["PLAYER NAME"]))
+      .sort((left, right) => number(left[positionRankKey()]) - number(right[positionRankKey()]));
+    const players = state.showUnranked ? ranking.concat(unranked) : ranking;
     column.innerHTML = `<h3>${position} <span class="rank-count">(${ranking.length})</span></h3><ol class="ranking-list"></ol>`;
     const list = column.querySelector(".ranking-list");
-    if (!ranking.length) {
+    if (!players.length) {
       const empty = document.createElement("li");
       empty.textContent = "Not ranked";
       list.append(empty);
     } else {
-      ranking.forEach((player) => {
+        players.forEach((player) => {
+        const index = ranking.findIndex((rankedPlayer) => rankedPlayer["PLAYER NAME"] === player["PLAYER NAME"]);
+        const isRanked = rankedNames.has(player["PLAYER NAME"]);
         const item = document.createElement("li");
-        item.innerHTML = `<span class="rank-name">${player["PLAYER NAME"]}</span><span class="rank-meta">${player.TEAM || "--"}</span>`;
+        item.classList.toggle("is-ranked", isRanked && state.showUnranked);
+        item.innerHTML = `<div class="rank-entry"><span><span class="rank-name">${formatPlayerName(player["PLAYER NAME"])}</span><span class="rank-meta">${player.TEAM || "--"}</span></span>${isRanked ? '<span class="row-actions"><button class="row-action" type="button" title="Move up">Up</button><button class="row-action" type="button" title="Move down">Down</button><button class="row-action" type="button" title="Remove from ranking">Remove</button></span>' : ""}</div>`;
+        if (isRanked) {
+          item.querySelector(".row-action").disabled = index === 0;
+          item.querySelectorAll(".row-action")[1].disabled = index === ranking.length - 1;
+          item.querySelector(".row-action").addEventListener("click", () => moveSavedPlayer(position, index, -1));
+          item.querySelectorAll(".row-action")[1].addEventListener("click", () => moveSavedPlayer(position, index, 1));
+          item.querySelectorAll(".row-action")[2].addEventListener("click", () => removeSavedPlayer(position, index));
+        }
         list.append(item);
       });
     }
@@ -480,6 +737,7 @@ function renderAllRankings() {
 }
 
 function showAllRankings() {
+  elements.positionsButton.classList.remove("is-hidden");
   elements.setup.classList.add("is-hidden");
   elements.allRankingsPanel.classList.remove("is-hidden");
   renderAllRankings();
@@ -488,6 +746,7 @@ function showAllRankings() {
 function showPositions() {
   elements.allRankingsPanel.classList.add("is-hidden");
   elements.setup.classList.remove("is-hidden");
+  elements.positionsButton.classList.add("is-hidden");
 }
 
 document.querySelectorAll("[data-scoring]").forEach((button) => button.addEventListener("click", () => {
@@ -526,21 +785,44 @@ document.querySelector("#back-to-positions-button").addEventListener("click", sh
 document.querySelector("#undo-button").addEventListener("click", undo);
 document.querySelector("#skip-button").addEventListener("click", skip);
 document.querySelector("#positions-button").addEventListener("click", showSetup);
-document.querySelector("#reset-button").addEventListener("click", () => {
+elements.resetPositionButton.addEventListener("click", () => {
   localStorage.removeItem(storageKey());
   state.ranking = [];
   state.pending = [];
   state.history = [];
   showSetup();
 });
+elements.resetAllButton.addEventListener("click", () => {
+  ["QB", "RB", "WR", "TE"].forEach((position) => localStorage.removeItem(`fantasy-ranker:${state.scoring}:${position}`));
+  renderAllRankings();
+});
+elements.showPositionUnrankedButton.addEventListener("click", () => {
+  state.showUnranked = !state.showUnranked;
+  render();
+});
+elements.showAllUnrankedButton.addEventListener("click", () => {
+  state.showUnranked = !state.showUnranked;
+  renderAllRankings();
+});
 document.querySelector("#show-ranking-button").addEventListener("click", () => {
-  elements.comparisonPanel.classList.add("is-hidden");
-  elements.rankingsPanel.classList.remove("is-hidden");
+  const showingList = !elements.rankingsPanel.classList.contains("is-hidden");
+  elements.comparisonPanel.classList.toggle("is-hidden", !showingList);
+  elements.rankingsPanel.classList.toggle("is-hidden", showingList);
+  document.querySelector("#show-ranking-button").textContent = showingList ? "View Rankings" : "Compare Players";
 });
-document.querySelector("#back-to-comparison-button").addEventListener("click", () => {
-  elements.rankingsPanel.classList.add("is-hidden");
-  elements.comparisonPanel.classList.remove("is-hidden");
+elements.playerSearchInput.addEventListener("input", renderSearchResults);
+elements.exportPositionButton.addEventListener("click", () => openExportDialog("position"));
+elements.exportAllButton.addEventListener("click", () => openExportDialog("all"));
+elements.exportForm.addEventListener("submit", (event) => {
+  if (event.submitter?.value === "export") downloadCsv();
 });
+elements.importRankingsButton.addEventListener("click", () => elements.importRankingsInput.click());
+elements.importRankingsInput.addEventListener("change", handleImport);
+document.addEventListener("click", (event) => {
+  if (elements.importStatus.dataset.status !== "success" || !event.target.closest("button")) return;
+  elements.importStatus.textContent = "";
+  delete elements.importStatus.dataset.status;
+}, true);
 
 fetch("data/master_sheet.csv")
   .then((response) => response.text())

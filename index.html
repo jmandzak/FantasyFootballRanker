@@ -14,8 +14,7 @@
           <h1>Fantasy Football Ranker</h1>
         </div>
         <div class="header-actions">
-          <button class="text-button" id="positions-button" type="button">Positions</button>
-          <button class="text-button" id="reset-button" type="button">Reset</button>
+          <button class="text-button main-menu-button is-hidden" id="positions-button" type="button">Main Menu</button>
         </div>
       </header>
 
@@ -38,6 +37,9 @@
         </div>
         <button class="primary-button" id="start-button" type="button">Start ranking</button>
         <button class="secondary-button" id="all-rankings-button" type="button">View all rankings</button>
+        <button class="secondary-button" id="import-rankings-button" type="button">Import rankings from CSV</button>
+        <input class="sr-only" id="import-rankings-input" type="file" accept=".csv,text/csv" />
+        <p class="status-message import-status" id="import-status" role="status"></p>
         <div class="theme-picker">
           <label class="field-label" for="theme-select">Theme</label>
           <select id="theme-select">
@@ -59,6 +61,10 @@
           </div>
           <button class="text-button" id="back-to-positions-button" type="button">Back</button>
         </div>
+        <button class="secondary-button ranking-reset-button" id="reset-all-button" type="button">Reset All Rankings</button>
+        <button class="secondary-button export-button" id="export-all-button" type="button">Save rankings as CSV</button>
+        <button class="secondary-button unranked-toggle" id="show-all-unranked-button" type="button">Show unranked players</button>
+        <p class="ranking-key is-hidden" id="all-ranking-key"><span class="ranked-key-swatch"></span> Highlighted players are ranked</p>
         <div class="rankings-grid" id="all-rankings-grid"></div>
       </section>
 
@@ -68,9 +74,14 @@
             <p class="eyebrow" id="ranking-label">PPR QB</p>
             <h2 id="progress-title">Ready to rank</h2>
           </div>
-          <button class="text-button" id="show-ranking-button" type="button">View list</button>
+          <button class="text-button" id="show-ranking-button" type="button">View Rankings</button>
         </div>
         <div class="progress-track" aria-hidden="true"><span id="progress-bar"></span></div>
+        <div class="player-search">
+          <label class="sr-only" for="player-search-input">Search players</label>
+          <input id="player-search-input" type="search" placeholder="Choose a specific player to rank..." autocomplete="off" />
+          <div class="search-results is-hidden" id="player-search-results"></div>
+        </div>
 
         <div class="comparison" id="comparison-panel">
           <div class="comparison-toolbar">
@@ -78,6 +89,18 @@
             <button class="secondary-button" id="displayed-stats-button" type="button">Displayed Stats</button>
             <button class="secondary-button" id="skip-button" type="button">Skip player</button>
           </div>
+          <section class="stats-picker is-hidden" id="stats-picker" aria-label="Choose displayed stats">
+            <div class="stats-picker-heading">
+              <div>
+                <p class="eyebrow">Saved for this position</p>
+                <h2>Displayed stats</h2>
+              </div>
+              <button class="text-button" id="close-stats-picker-button" type="button">Close</button>
+            </div>
+            <p class="picker-note">Choose stats to keep visible on every comparison.</p>
+            <div class="stats-picker-list" id="stats-picker-list"></div>
+            <button class="primary-button" id="save-displayed-stats-button" type="button">Save displayed stats</button>
+          </section>
           <p class="question">Which player would you rather have?</p>
           <div class="player-choices" id="player-choices"></div>
           <div class="stats-controls">
@@ -86,28 +109,29 @@
           </div>
         </div>
 
-        <section class="stats-picker is-hidden" id="stats-picker" aria-label="Choose displayed stats">
-          <div class="stats-picker-heading">
-            <div>
-              <p class="eyebrow">Saved for this position</p>
-              <h2>Displayed Stats</h2>
-            </div>
-            <button class="text-button" id="close-stats-picker-button" type="button">Close</button>
-          </div>
-          <p class="picker-note">Choose stats to keep visible on every comparison.</p>
-          <div class="stats-picker-list" id="stats-picker-list"></div>
-          <button class="primary-button" id="save-displayed-stats-button" type="button">Save displayed stats</button>
-        </section>
-
         <div class="rankings-panel is-hidden" id="rankings-panel">
           <div class="list-heading">
             <h2>Current ranking</h2>
-            <button class="text-button" id="back-to-comparison-button" type="button">Compare</button>
           </div>
+          <button class="secondary-button ranking-reset-button" id="reset-position-button" type="button">Reset QB Rankings</button>
+          <button class="secondary-button export-button" id="export-position-button" type="button">Save ranking as CSV</button>
+          <button class="secondary-button unranked-toggle" id="show-position-unranked-button" type="button">Show unranked players</button>
+          <p class="ranking-key is-hidden" id="position-ranking-key"><span class="ranked-key-swatch"></span> Highlighted players are ranked</p>
           <ol class="ranking-list" id="ranking-list"></ol>
         </div>
       </section>
     </main>
+    <dialog id="export-dialog">
+      <form method="dialog" id="export-form">
+        <p class="eyebrow">Download options</p>
+        <h2>Save rankings as CSV</h2>
+        <label class="export-option"><input id="export-unranked" type="checkbox" /> Include unranked players</label>
+        <div class="export-actions">
+          <button class="secondary-button" value="cancel" type="submit">Cancel</button>
+          <button class="primary-button" id="confirm-export-button" value="export" type="submit">Download CSV</button>
+        </div>
+      </form>
+    </dialog>
     <script src="app.js" type="module"></script>
   </body>
 </html>

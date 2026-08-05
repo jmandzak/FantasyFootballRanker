@@ -30,6 +30,7 @@ button { font: inherit; cursor: pointer; }
 .app-shell { width: min(100% - 32px, 620px); margin: 0 auto; padding: 28px 0 48px; }
 .app-header, .progress-row, .list-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .header-actions { display: flex; gap: 14px; }
+.header-actions .main-menu-button { min-width: 150px; padding: 18px 24px; border: 2px solid var(--accent); border-radius: 7px; background: var(--accent-soft); font-family: Arial, sans-serif; font-size: 1.2rem; font-weight: 700; }
 .eyebrow { margin: 0 0 7px; color: var(--accent-dark); font-family: Arial, sans-serif; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
 h1, h2, p { margin-top: 0; }
 h1 { max-width: 300px; margin-bottom: 28px; font-size: clamp(2.2rem, 11vw, 4rem); line-height: 0.94; letter-spacing: -0.04em; }
@@ -51,10 +52,31 @@ h2 { margin-bottom: 0; font-size: 1.55rem; line-height: 1.05; }
 .theme-picker { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 16px; }
 .theme-picker select { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 11px 12px; background: var(--surface); color: var(--ink); font-family: Arial, sans-serif; font-size: 0.86rem; font-weight: 700; }
 .status-message { min-height: 1em; margin: 14px 0 0; color: var(--muted); font-family: Arial, sans-serif; font-size: 0.78rem; }
+.import-status { margin-top: 10px; }
+.import-status[data-status="error"] { color: var(--accent-dark); }
+.import-status[data-status="success"] { color: var(--accent-dark); }
 .is-hidden { display: none !important; }
 .progress-row { align-items: end; margin: 18px 0 12px; }
 .progress-track { height: 6px; overflow: hidden; border-radius: 4px; background: var(--track); }
 .progress-track span { display: block; width: 0; height: 100%; background: var(--accent); transition: width 250ms ease; }
+.player-search { position: relative; margin-top: 14px; }
+.player-search input { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 13px 14px; background: var(--surface); color: var(--ink); font-family: Arial, sans-serif; font-size: 0.9rem; }
+.player-search input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.search-results { position: absolute; z-index: 3; top: calc(100% + 5px); right: 0; left: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); box-shadow: var(--shadow); }
+.search-result { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; border: 0; border-bottom: 1px solid var(--line); padding: 11px 13px; background: transparent; color: var(--ink); text-align: left; }
+.search-result:last-child { border-bottom: 0; }
+.search-result:hover, .search-result:focus { background: var(--accent-soft); }
+.search-result span { font-weight: 700; }
+.search-result small, .search-empty { color: var(--muted); font-family: Arial, sans-serif; font-size: 0.72rem; }
+.search-empty { margin: 0; padding: 12px 13px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+dialog { width: min(100% - 32px, 430px); border: 1px solid var(--line); border-radius: 8px; padding: 22px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+dialog::backdrop { background: rgba(10, 20, 16, 0.42); }
+dialog h2 { margin-bottom: 20px; }
+.export-option { display: flex; align-items: center; gap: 9px; font-family: Arial, sans-serif; font-size: 0.86rem; }
+.export-option input { width: 18px; height: 18px; accent-color: var(--accent); }
+.export-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 24px; }
+.export-actions .primary-button { margin-top: 0; }
 .comparison, .rankings-panel { margin-top: 18px; padding: 18px; }
 .comparison-toolbar { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; margin-bottom: 18px; }
 .comparison-toolbar .secondary-button { width: auto; padding: 8px 10px; font-size: 0.72rem; }
@@ -88,9 +110,14 @@ h2 { margin-bottom: 0; font-size: 1.55rem; line-height: 1.05; }
 .stat-option input { width: 17px; height: 17px; accent-color: var(--accent); }
 .stats-picker .primary-button { margin-top: 16px; }
 .stats-table td.is-tied { background: var(--tied); }
+.ranking-reset-button { margin: 0 0 10px; }
+.export-button { margin: 0 0 10px; }
+.unranked-toggle { margin-bottom: 8px; }
+.ranking-key { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; color: var(--muted); font-family: Arial, sans-serif; font-size: 0.7rem; }
+.ranked-key-swatch { width: 11px; height: 11px; border-radius: 3px; background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .list-heading { align-items: center; margin-bottom: 14px; }
 .all-rankings-panel { margin-top: 18px; padding: 18px; }
-.rankings-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.rankings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .ranking-column h3 { margin: 0 0 8px; font-family: Arial, sans-serif; font-size: 0.8rem; }
 .ranking-column .ranking-list { padding-left: 22px; }
 .ranking-column .ranking-list li { padding: 8px 0 8px 3px; font-size: 0.75rem; }
@@ -98,6 +125,14 @@ h2 { margin-bottom: 0; font-size: 1.55rem; line-height: 1.05; }
 .ranking-list { margin: 0; padding-left: 30px; font-family: Arial, sans-serif; }
 .ranking-list li { padding: 11px 0 11px 4px; border-bottom: 1px solid var(--line); }
 .ranking-list li:last-child { border-bottom: 0; }
+.ranking-list li.is-ranked { border-left: 4px solid var(--accent); padding-left: 8px; background: var(--accent-soft); }
+.ranking-list li { overflow: hidden; }
+.rank-entry { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.rank-entry > span:first-child { min-width: 0; }
+.row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.row-actions { flex: 0 0 auto; }
+.row-action { border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; background: transparent; color: var(--accent-dark); font-family: Arial, sans-serif; font-size: 0.62rem; font-weight: 700; }
+.row-action:disabled { opacity: 0.35; cursor: default; }
 .rank-name { font-weight: 700; }
 .rank-meta { display: block; margin-top: 3px; color: var(--muted); font-size: 0.72rem; }
-@media (max-width: 500px) { .rankings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .rankings-grid { grid-template-columns: minmax(0, 1fr); } }
