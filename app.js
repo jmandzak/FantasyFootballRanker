@@ -127,6 +127,16 @@ function statDefinitionsBase(player, opponent) {
     { label: "Bust Rate", key: scoringField("PPR_BUST", "BUST"), lowerIsBetter: true },
     { label: "Start Rate", key: scoringField("PPR_STARTER", "STARTER") },
   ];
+  if (state.scoring === "ppr") {
+    const websiteAdps = [
+      ["PPR_ADP_ESPN", "ESPN PPR Average Draft Position"],
+      ["PPR_ADP_SLEEPER", "Sleeper PPR Average Draft Position"],
+      ["PPR_ADP_CBS", "CBS PPR Average Draft Position"],
+    ];
+    websiteAdps.forEach(([key, label]) => {
+      if (state.headers.includes(key)) common.push({ label, key, lowerIsBetter: true });
+    });
+  }
   const positionStats = {
     QB: [
       { label: "Passing Attempts Per Game", key: "AVG_PASS_ATT" },
@@ -534,6 +544,9 @@ function statDescription(key) {
     "PPR_POS_RK": "Expert consensus ranking among players at this position. Lower is better.",
     "STANDARD_ADP": "Average draft position in Standard leagues. Lower is earlier and generally better.",
     "PPR_ADP": "Average draft position in PPR leagues. Lower is earlier and generally better.",
+    "PPR_ADP_ESPN": "Average draft position from ESPN PPR leagues. Lower is earlier and generally better.",
+    "PPR_ADP_SLEEPER": "Average draft position from Sleeper PPR leagues. Lower is earlier and generally better.",
+    "PPR_ADP_CBS": "Average draft position from CBS PPR leagues. Lower is earlier and generally better.",
     "TIERS": "Expert Consensus Ranking overall tier or group. Lower is better.",
     "PPR_TIERS": "Expert Consensus Ranking overall tier or group. Lower is better.",
     "POS_TIERS": "Expert Consensus Ranking tier or group among players at this position. Lower is better.",
