@@ -6,11 +6,10 @@ from __future__ import annotations
 import argparse
 import csv
 import io
-import re
 import sys
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 NFLVERSE_PLAYERS_URL = (
     "https://github.com/nflverse/nflverse-data/releases/download/players/players.csv"
@@ -36,10 +35,6 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def normalized_name(value: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", value.casefold())
-
-
 def load_nflverse(url: str) -> list[dict[str, str]]:
     request = urllib.request.Request(url, headers={"User-Agent": "FantasyFootballRanker"})
     with urllib.request.urlopen(request, timeout=30) as response:
@@ -47,15 +42,48 @@ def load_nflverse(url: str) -> list[dict[str, str]]:
     return list(csv.DictReader(io.StringIO(text)))
 
 
-def match_name(name: str, position: str) -> str | None:
+def match_names(names: list[str], positions: list[Optional[str]]) -> list[Optional[str]]:
     try:
-        from FootballNameMatcher import match_name as football_match_name
+        from FootballNameMatcher import match_names as football_match_names
     except ImportError as error:
         raise RuntimeError(
             "FootballNameMatcher is not installed in this Python environment. "
             "Install your local package or select the correct interpreter."
         ) from error
-    return football_match_name(name, position=position, warning_score=0)
+    return football_match_names(names, positions=positions, warning_score=0, force_last_name_match=True)
+
+
+def clean_nflverse_players(nflverse_players: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Update the player names to match my format"""
+    # only keep QB, RB, WR, TE, K, DEF positions, and throw out any that don't have headshots
+    nflverse_players = [
+        player
+        for player in nflverse_players
+        if player.get("position", "").upper() in ["QB", "RB", "WR", "TE", "K", "DEF"]
+        and "/private/" not in player.get("headshot", "").strip()
+    ] 
+    player_names_positions = [
+        (player.get("display_name", None), player.get("position", None))
+        for player in nflverse_players
+    ]
+    # remove any entries with empty names
+    player_names_positions = [
+        (name, position)
+        for name, position in player_names_positions
+        if name is not None and name.strip() != "" and position is not None and position.strip() != ""
+    ]
+    cleaned_names = match_names(
+        [name for name, _ in player_names_positions],
+        [position for _, position in player_names_positions],
+    )
+    for player, cleaned_name in zip(nflverse_players, cleaned_names):
+        if cleaned_name == "CHRISTIAN MCCAFFREY":
+            print(player)
+        player["display_name"] = cleaned_name or player.get("display_name", "")
+
+        
+    return nflverse_players # type: ignore
+
 
 
 def find_player(
@@ -63,31 +91,40 @@ def find_player(
 ) -> tuple[dict[str, str] | None, str, str]:
     original_name = source_player["PLAYER NAME"]
     position = source_player["POS"].upper()
-    matcher_name = match_name(original_name, position)
-    names_to_try = [name for name in (matcher_name, original_name) if name]
-    candidates = [
-        player
-        for player in nflverse_players
-        if (player.get("position") or "").upper() == position
-        and normalized_name(player.get("display_name", ""))
-        in {normalized_name(name) for name in names_to_try}
-        and player.get("headshot")
-        # To restore ID matching later, also require: and player.get("espn_id")
-    ]
-    if not candidates:
-        return None, matcher_name or "", "No nflverse name/position match"
-
     source_team = source_player["TEAM"].upper()
-    team_matches = [
-        player
-        for player in candidates
-        if (player.get("latest_team") or "").upper() == source_team
-    ]
-    if len(team_matches) == 1:
-        return team_matches[0], matcher_name or "", "Name, position, team"
-    if len(candidates) == 1:
-        return candidates[0], matcher_name or "", "Name and position"
-    return None, matcher_name or "", "Multiple nflverse matches"
+    for player in nflverse_players:
+        nflverse_name = player.get("display_name", "")
+        nflverse_position = player.get("position", "").upper()
+        nflverse_team = player.get("team", "").upper()
+        if (
+            original_name == nflverse_name
+            and position == nflverse_position
+            and source_team == nflverse_team
+        ):
+            return player, nflverse_name, "Exact match"
+    # If no exact match, try a name match with position and team
+    for player in nflverse_players:
+        nflverse_name = player.get("display_name", "")
+        nflverse_position = player.get("position", "").upper()
+        nflverse_team = player.get("team", "").upper()
+        if (
+            original_name == nflverse_name
+            and position == nflverse_position
+            and source_team != nflverse_team
+        ):
+            return player, nflverse_name, "Position match, team mismatch"
+    # If still no match, try a name match with position only
+    for player in nflverse_players:
+        nflverse_name = player.get("display_name", "")
+        nflverse_position = player.get("position", "").upper()
+        if original_name == nflverse_name and position == nflverse_position:
+            return player, nflverse_name, "Position match, team unknown"
+    # If still no match, try a name match only
+    for player in nflverse_players:
+        nflverse_name = player.get("display_name", "")
+        if original_name == nflverse_name:
+            return player, nflverse_name, "Name match only"
+    return None, original_name, "No match found"
 
 
 def write_csv(path: Path, rows: list[dict[str, Any]], fieldnames: list[str]) -> None:
@@ -110,6 +147,7 @@ def main() -> int:
 
     print(f"Downloading nflverse player data from {args.source_url}")
     nflverse_players = load_nflverse(args.source_url)
+    nflverse_players = clean_nflverse_players(nflverse_players)
     output_rows = []
     unmatched_rows = []
     matched_count = 0
